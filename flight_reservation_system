@@ -1,0 +1,222 @@
+import mysql.connector
+def setup_db(): 
+    conn=mysql.connector.connect(
+        host="localhost",
+        user="root",
+        password=""
+    )
+    cursor=conn.cursor()
+    cursor.execute("create database if not exists flight_reservation")
+    conn.database="flight_reservation"
+    cursor.execute("""
+        create table if not exists bookings(
+            pid varchar(20) primary key,
+            name varchar(50),
+            gender varchar(10),
+            age int,
+            `password` varchar(10),
+            flight_id int,
+            airline varchar(20),
+            `from` varchar(50),
+            `to` varchar(50),
+            tickets int,
+            total int,
+            status varchar(20)
+        )
+    """)
+    cursor.execute("""
+        create table if not exists pid_tracker(
+            id_name varchar(20) primary key,
+            current_value int
+        )
+    """)
+    cursor.execute("insert ignore into pid_tracker(id_name,current_value)values('passenger',1000)")
+    conn.commit()
+    cursor.close()
+    conn.close()    
+setup_db()
+class init:
+    flights=[
+        [1010,"Kingfisher",4000,"trichy","chennai"],
+        [1012,"Air india",8000,"trichy","delhi"],
+        [1014,"indigo",6000,"chennai","mumbai"],
+    ]
+    passengers={}
+    user_cashier="jessy_pinkman"
+    pass_cashier="3369"
+    def create_passenger_id(self,name,gender):
+        conn=mysql.connector.connect(host="localhost",user="root",password="",database="flight_reservation")
+        cursor=conn.cursor()
+        cursor.execute("select current_value from pid_tracker where id_name='passenger'")
+        pid_num=cursor.fetchone()[0]
+
+        pid=name[0].upper() + gender[0].upper() + str(pid_num)
+        cursor.execute("update pid_tracker set current_value= %s where id_name='passenger'",(pid_num+1,))
+        conn.commit()
+        cursor.close()
+        conn.close()
+        return pid    
+class passenger:
+    def __init__(self):
+        self.session_id = None
+    def signup(self):
+        name=input("name: ")
+        gender=input("gender(male/female): ")
+        age=int(input("enter age: "))
+        password=input("create password: ")
+        obj=init()
+        pid=obj.create_passenger_id(name,gender)
+        init.passengers[pid]=[pid,name,gender,age,password,0,"nil",0,0,"nil","nil","yet to book"]
+        print(f"signup successfull! your passenger id is:{pid}")
+    def signin(self):
+        pid=input("enter your passenger id: ")
+        if pid not in init.passengers:
+             print("invalid ID")
+             return
+        password=input("enter your password: ")
+        if password != init.passengers[pid][4]:
+            print("invalid password")
+            return
+        self.session_id=pid
+        print(f"wellcome {init.passengers[pid][1]}!")
+        self.menu()
+    def menu(self):
+        while True:
+            print("\n1.check availability\n2.book ticket\n3.view booking\n4.cancel ticket\n5.exit")
+            choice=int(input("enter your choice: "))
+            if choice==1:
+                print("\n{:<15}{:15}{:<15}{:15}{:15}".format("flightID","airlines","fare","from","to"))
+                for f in init.flights:
+                    print("\n{:<15}{:15}{:<15}{:15}{:15}".format(f[0],f[1],f[2],f[3],f[4]))
+            elif choice==2:
+                if init.passengers[self.session_id][11] in ["pending","approved"]:
+                    print("you are not supposed to book while pending or approved,cancel first then book again!")
+                else:
+                    fid=int(input("enter flight ID: "))
+                    fr=input("from: ")
+                    to=input("to: ")
+                    found=False
+                    for f in init.flights:
+                        if fid==f[0] and fr.lower()==f[3] and to.lower()==f[4]:
+                            numoft=int(input("number of tickets: "))
+                            total=numoft*f[2]
+                            init.passengers[self.session_id][5] = fid
+                            init.passengers[self.session_id][6] = f[1]
+                            init.passengers[self.session_id][7] = fr
+                            init.passengers[self.session_id][8] = to
+                            init.passengers[self.session_id][9] = numoft
+                            init.passengers[self.session_id][10] = total
+                            init.passengers[self.session_id][11] = "pending"
+                            print("booking submitted successfully!")
+                            conn=mysql.connector.connect(
+                                host="localhost",
+                                user="root",
+                                password="",
+                                database="flight_reservation"
+                            )
+                            cursor=conn.cursor()
+                            passenger=init.passengers[self.session_id]
+                            try:
+                                cursor.execute("""
+                                insert into bookings(pid,name,gender,age,`password`,flight_id,airline,`from`,`to`,tickets,total,status)values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                                """,(passenger[0],passenger[1],passenger[2],int(passenger[3]),"xxxxxx",passenger[5],passenger[6],
+                                     passenger[7],passenger[8],passenger[9],passenger[10],passenger[11])
+                                )
+                                conn.commit()
+                            except mysql.connector.Error as err:
+                                print("error saving to DB:",err)
+                            finally:
+                                cursor.close()
+                                conn.close()
+                            found=True
+                            break
+                    if not found:
+                        print("invalid flight info!")
+            elif choice==3:
+                print("{:<12}{:<20}{:<10}{:<5}{:<15}{:<15}{:<15}{:<15}{:<8}{:<10}{:<12}".format("pid","name","gender","age","password","flightID","airline","from","to","tickets","status"))
+                p = init.passengers[self.session_id]
+                print("{:<12}{:<20}{:<10}{:<5}{:<15}{:<15}{:<15}{:<15}{:<8}{:<10}{:<12}".format(p[0],p[1],p[2],p[3],p[4],p[5],p[6],p[7],p[8],p[9],p[11]))
+
+            elif choice==4:
+                status=init.passengers[self.session_id][11]
+                if status in ["pending","approved"]:
+                    t=input("are you sure to cancel the ticket(yes,no):")
+                    if t.lower()=="yes":
+                        init.passengers[self.session_id][11]="cancelled"
+                        conn=mysql.connector.connect(host="localhost",user="root",password="",database="flight_reservation")
+                        cursor=conn.cursor()
+                        cursor.execute("update bookings set status='cancelled' where pid=%s ",(self.session_id,))
+                        conn.commit()
+                        cursor.close()
+                        conn.close()
+                        print("booking cancelled successfully!")
+                    else:
+                        print("cancellation aborted!")
+                else:
+                    print("no active booking found to cancel")
+            else:
+                break
+class cashier:
+    def login(self):
+        name=input("cashier name: ")
+        passwd=input("password: ")
+        if name==init.user_cashier and passwd==init.pass_cashier:
+            print("\nLOGIN SUCCESSFULL!")
+            self.menu()
+        else:
+            print("invalid credentials")
+    def menu(self):
+        conn=mysql.connector.connect(host="localhost",user="root",password="",database="flight_reservation")
+        cursor=conn.cursor()
+
+        while True:
+            print("\n1.view all bookings\n2.approve by ID\n3.cancel by ID\n4.exit")
+            choice=int(input("enter choice: "))
+            if choice==1:
+                cursor.execute("select*from bookings")
+                rows=cursor.fetchall()
+                print("{:<8}{:<15}{:<8}{:<5}{:<10}{:<8}{:<12}{:<10}{:<10}{:<8}{:<8}{:<10}".format("PID","Name","Gender","Age","Password","FlightID","Airline","From","To","Tickets","Total","Status"))
+                for row in rows:
+                    print("{:<8}{:<15}{:<8}{:<5}{:<10}{:<8}{:<12}{:<10}{:<10}{:<8}{:<8}{:<10}".format(*row))
+            elif choice==2:
+                enterpid=input("enter pid to approve: ")
+                cursor.execute("update bookings set status='approved' where pid=%s and status='pending'",(enterpid,))
+                if cursor.rowcount:
+                    print("approved successfully!")
+                    if enterpid in init.passengers:
+                        init.passengers[enterpid][11]="approved"
+                else:
+                    print("invalid id or not pending!")
+                            
+            elif choice==3:
+                enterpid=input("enter pid to cancel: ")
+                cursor.execute("update bookings set status='cancelled' where pid=%s and status='pending'",(enterpid,))
+                if cursor.rowcount:
+                    print("cancelled successfully!")
+                    if enterpid in init.passengers:
+                        init.passengers[enterpid][11]="cancelled"
+                else:
+                    print("invalid id or not pending!")
+                conn.commit()
+            else:
+                break
+while True:
+    print("************************************ Wellcome to Book my flight ****************************************")
+    print("1.passenger\n2.cashier\n3.exit")
+    choice=int(input("enter option:"))
+    if choice==1:
+        p=passenger()
+        option=int(input("1.signup\n2.signin\nenter: "))
+        if option==1:
+            p.signup()
+        elif option==2:
+            p.signin()
+        else:
+            print("option not exist")
+        
+    elif choice==2:
+        c=cashier()
+        c.login()
+    elif choice==3:
+        print("----- thank you -----")
+        break
